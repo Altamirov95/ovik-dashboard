@@ -1,0 +1,780 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ОВиК · Онкодиспансер Ставрополь</title>
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
+<style>
+:root {
+  --bg: #0a0c0e;
+  --s1: #111416;
+  --s2: #181b1e;
+  --s3: #1f2328;
+  --border: #242a30;
+  --accent: #e8ff47;
+  --accent2: #ff6b35;
+  --ok: #3bff8a;
+  --warn: #ffb830;
+  --danger: #ff3b3b;
+  --blue: #4da6ff;
+  --text: #e2e8f0;
+  --muted: #52606d;
+  --mono: 'IBM Plex Mono', monospace;
+  --sans: 'IBM Plex Sans', sans-serif;
+  --display: 'Bebas Neue', sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth}
+body{background:var(--bg);color:var(--text);font-family:var(--sans);min-height:100vh;overflow-x:hidden}
+
+/* NOISE OVERLAY */
+body::before{content:'';position:fixed;inset:0;background-image:url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.03'/%3E%3C/svg%3E");pointer-events:none;z-index:0;opacity:.4}
+
+/* HEADER */
+.hdr{position:sticky;top:0;z-index:200;background:rgba(10,12,14,.92);backdrop-filter:blur(12px);border-bottom:1px solid var(--border);padding:0 28px;display:flex;align-items:center;justify-content:space-between;height:56px}
+.hdr-logo{font-family:var(--display);font-size:24px;letter-spacing:3px;color:var(--accent)}
+.hdr-meta{font-family:var(--mono);font-size:10px;color:var(--muted);letter-spacing:.5px;margin-left:14px;margin-top:2px}
+.hdr-left{display:flex;align-items:baseline;gap:4px}
+.hdr-right{display:flex;align-items:center;gap:20px}
+.live{display:flex;align-items:center;gap:6px;font-family:var(--mono);font-size:10px;color:var(--muted);letter-spacing:1px}
+.live-dot{width:7px;height:7px;border-radius:50%;background:var(--ok);animation:pulse 2s infinite}
+@keyframes pulse{0%,100%{opacity:1;box-shadow:0 0 0 0 rgba(59,255,138,.4)}50%{opacity:.6;box-shadow:0 0 0 5px rgba(59,255,138,0)}}
+.clock{font-family:var(--mono);font-size:12px;color:var(--muted)}
+
+/* NAV */
+.nav{display:flex;gap:0;padding:0 28px;border-bottom:1px solid var(--border);background:var(--bg);overflow-x:auto}
+.nav::-webkit-scrollbar{display:none}
+.ntab{font-family:var(--mono);font-size:11px;letter-spacing:1px;text-transform:uppercase;padding:14px 18px;cursor:pointer;color:var(--muted);border:none;background:none;border-bottom:2px solid transparent;transition:all .2s;white-space:nowrap;position:relative}
+.ntab:hover{color:var(--text)}
+.ntab.active{color:var(--accent);border-bottom-color:var(--accent)}
+
+/* MAIN */
+.main{padding:24px 28px;position:relative;z-index:1}
+.page{display:none;animation:fadeIn .3s ease}
+.page.active{display:block}
+@keyframes fadeIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+
+/* LOADING */
+.loading{display:flex;align-items:center;justify-content:center;height:200px;font-family:var(--mono);font-size:12px;color:var(--muted);letter-spacing:2px}
+.loading::after{content:'';display:inline-block;width:16px;height:16px;border:2px solid var(--border);border-top-color:var(--accent);border-radius:50%;animation:spin .8s linear infinite;margin-left:12px}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+/* SECTION TITLE */
+.stitle{font-family:var(--display);font-size:20px;letter-spacing:2px;color:var(--accent);margin-bottom:16px;display:flex;align-items:center;gap:12px}
+.stitle::after{content:'';flex:1;height:1px;background:var(--border)}
+
+/* KPI */
+.kpi-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:2px;margin-bottom:20px}
+.kpi{background:var(--s1);border:1px solid var(--border);padding:18px 20px;position:relative;overflow:hidden;transition:border-color .2s}
+.kpi:hover{border-color:var(--s3)}
+.kpi-bar{position:absolute;top:0;left:0;right:0;height:2px}
+.kpi-label{font-family:var(--mono);font-size:9px;color:var(--muted);letter-spacing:1.5px;text-transform:uppercase;margin-bottom:8px}
+.kpi-val{font-family:var(--display);font-size:40px;line-height:1;color:var(--text)}
+.kpi-unit{font-family:var(--mono);font-size:10px;color:var(--muted);margin-top:3px}
+.kpi-sub{font-size:11px;color:var(--muted);margin-top:5px}
+
+/* SYSTEM CARDS */
+.sys-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:2px;margin-bottom:20px}
+.sys-card{background:var(--s1);border:1px solid var(--border);padding:18px 20px}
+.sys-label{font-family:var(--mono);font-size:9px;color:var(--muted);letter-spacing:1.5px;text-transform:uppercase;margin-bottom:10px}
+.sys-row{display:flex;align-items:center;gap:12px;margin-bottom:8px}
+.sys-pct{font-family:var(--display);font-size:38px;line-height:1}
+.sys-track{height:5px;background:var(--bg);border-radius:2px;margin-bottom:6px;overflow:hidden}
+.sys-fill{height:100%;border-radius:2px;transition:width 1s cubic-bezier(.4,0,.2,1)}
+.sys-detail{font-size:11px;color:var(--muted);line-height:1.6}
+
+/* BADGE */
+.badge{display:inline-block;font-family:var(--mono);font-size:9px;letter-spacing:1px;padding:2px 8px;border-radius:2px}
+.b-ok{background:rgba(59,255,138,.1);color:var(--ok);border:1px solid rgba(59,255,138,.2)}
+.b-warn{background:rgba(255,184,48,.1);color:var(--warn);border:1px solid rgba(255,184,48,.2)}
+.b-late{background:rgba(255,59,59,.1);color:var(--danger);border:1px solid rgba(255,59,59,.2)}
+.b-plan{background:rgba(77,166,255,.1);color:var(--blue);border:1px solid rgba(77,166,255,.2)}
+.b-new{background:rgba(232,255,71,.1);color:var(--accent);border:1px solid rgba(232,255,71,.2)}
+
+/* TEAM */
+.team-list{display:grid;gap:2px;margin-bottom:20px}
+.team-item{background:var(--s1);border:1px solid var(--border);padding:12px 18px;display:flex;align-items:center;gap:14px;transition:border-color .2s}
+.team-item:hover{border-color:var(--s3)}
+.avatar{width:34px;height:34px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-family:var(--mono);font-size:11px;font-weight:600;flex-shrink:0}
+.team-name{font-size:14px;font-weight:500}
+.team-last{font-family:var(--mono);font-size:10px;color:var(--muted);margin-top:2px}
+
+/* GANTT */
+.gantt{background:var(--s1);border:1px solid var(--border);overflow-x:auto;margin-bottom:20px}
+.gantt-hdr{display:grid;grid-template-columns:250px 90px 90px 1fr;background:var(--s2);border-bottom:1px solid var(--border);padding:10px 0}
+.gh{font-family:var(--mono);font-size:9px;color:var(--muted);letter-spacing:1px;text-transform:uppercase;padding:0 14px}
+.gantt-row{display:grid;grid-template-columns:250px 90px 90px 1fr;border-bottom:1px solid var(--border);min-height:52px;align-items:center;transition:background .15s;cursor:default}
+.gantt-row:hover{background:var(--s2)}
+.gantt-row:last-child{border-bottom:none}
+.gr-name{padding:10px 14px}
+.gr-name-text{font-size:13px;font-weight:400}
+.gr-sys{font-family:var(--mono);font-size:9px;color:var(--muted);margin-top:2px}
+.gr-cell{padding:0 14px;font-family:var(--mono);font-size:11px;color:var(--muted)}
+.gr-bar{padding:0 14px}
+.bar-track{height:7px;background:var(--bg);border-radius:2px;position:relative;overflow:visible}
+.bar-plan-bg{position:absolute;height:100%;background:var(--s3);border-radius:2px;top:0}
+.bar-fact-fill{position:absolute;height:100%;border-radius:2px;top:0;transition:width 1s cubic-bezier(.4,0,.2,1)}
+.bar-labels{font-family:var(--mono);font-size:9px;color:var(--muted);margin-top:5px;display:flex;justify-content:space-between}
+
+/* CHART CONTAINERS */
+.charts-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:20px}
+.chart-card{background:var(--s1);border:1px solid var(--border);padding:20px}
+.chart-title{font-family:var(--mono);font-size:10px;color:var(--accent);letter-spacing:2px;text-transform:uppercase;margin-bottom:16px}
+.chart-wrap{position:relative;height:200px}
+
+/* FORM */
+.form-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.fcard{background:var(--s1);border:1px solid var(--border);padding:20px}
+.fcard.full{grid-column:1/-1}
+.fcard-title{font-family:var(--mono);font-size:10px;color:var(--accent);letter-spacing:2px;text-transform:uppercase;margin-bottom:18px;padding-bottom:10px;border-bottom:1px solid var(--border)}
+.field{margin-bottom:14px}
+.field label{display:block;font-family:var(--mono);font-size:9px;color:var(--muted);letter-spacing:1px;text-transform:uppercase;margin-bottom:5px}
+.field input,.field select,.field textarea{width:100%;background:var(--bg);border:1px solid var(--border);color:var(--text);font-family:var(--sans);font-size:13px;padding:9px 12px;outline:none;border-radius:2px;transition:border-color .2s}
+.field input:focus,.field select:focus,.field textarea:focus{border-color:var(--accent)}
+.field textarea{resize:vertical;min-height:72px}
+.field select option{background:var(--s2)}
+.range-row{display:flex;gap:10px;align-items:center}
+.range-row input[type=range]{flex:1;accent-color:var(--accent)}
+.range-val{font-family:var(--display);font-size:26px;color:var(--accent);min-width:46px;text-align:right}
+.checks{display:grid;gap:6px}
+.check-item{display:flex;align-items:center;gap:10px;padding:9px 12px;background:var(--bg);border:1px solid var(--border);border-radius:2px;cursor:pointer;transition:border-color .15s;font-size:13px}
+.check-item:hover{border-color:var(--accent)}
+.check-item input{accent-color:var(--accent);width:15px;height:15px}
+.check-sys{font-family:var(--mono);font-size:9px;color:var(--muted);margin-left:auto}
+.submit-btn{background:var(--accent);color:#000;border:none;font-family:var(--display);font-size:18px;letter-spacing:3px;padding:15px;cursor:pointer;width:100%;transition:opacity .2s,transform .1s;border-radius:2px;margin-top:6px}
+.submit-btn:hover{opacity:.9}
+.submit-btn:active{transform:scale(.99)}
+.submit-btn:disabled{opacity:.4;cursor:not-allowed}
+.success-msg{display:none;background:rgba(59,255,138,.07);border:1px solid rgba(59,255,138,.25);padding:16px;text-align:center;font-family:var(--mono);font-size:12px;color:var(--ok);letter-spacing:1px;margin-top:12px;border-radius:2px}
+
+/* LOG */
+.log-list{display:grid;gap:0}
+.log-entry{display:flex;gap:14px;padding:14px 0;border-bottom:1px solid var(--border);align-items:flex-start}
+.log-time{font-family:var(--mono);font-size:10px;color:var(--muted);min-width:90px;padding-top:2px;line-height:1.5}
+.log-author{font-family:var(--mono);font-size:10px;color:var(--accent);min-width:80px;padding-top:2px}
+.log-body{flex:1}
+.log-title{font-size:13px;font-weight:500;margin-bottom:3px}
+.log-detail{font-size:12px;color:var(--muted);line-height:1.5}
+.log-tags{display:flex;gap:5px;margin-top:6px;flex-wrap:wrap}
+.log-tag{font-family:var(--mono);font-size:9px;padding:2px 7px;background:var(--s2);border:1px solid var(--border);color:var(--muted);border-radius:2px}
+
+/* ISSUES */
+.issue{background:var(--s1);border:1px solid var(--border);border-left:3px solid var(--danger);padding:14px 18px;margin-bottom:8px;display:flex;gap:14px;border-radius:2px;transition:border-color .2s}
+.issue:hover{border-color:var(--danger)}
+.issue.warn{border-left-color:var(--warn)}
+.issue.warn:hover{border-color:var(--warn)}
+.issue-num{font-family:var(--display);font-size:30px;color:var(--border);min-width:36px;line-height:1}
+.issue-body{flex:1}
+.issue-title{font-size:13px;font-weight:500;margin-bottom:4px}
+.issue-meta{font-family:var(--mono);font-size:10px;color:var(--muted)}
+.issue-desc{font-size:12px;color:var(--muted);margin-top:6px;line-height:1.5}
+.issue-tags{display:flex;gap:5px;margin-top:8px}
+.issue-owner{text-align:right;min-width:90px}
+.issue-owner-label{font-size:11px;color:var(--muted);margin-bottom:4px}
+.issue-owner-name{font-size:13px;font-weight:500}
+
+/* LEGEND */
+.legend{display:flex;gap:18px;margin-top:10px;flex-wrap:wrap}
+.legend-item{display:flex;align-items:center;gap:6px;font-family:var(--mono);font-size:10px;color:var(--muted)}
+.legend-dot{width:18px;height:4px;border-radius:2px}
+
+/* SCROLLBAR */
+::-webkit-scrollbar{width:3px;height:3px}
+::-webkit-scrollbar-track{background:var(--bg)}
+::-webkit-scrollbar-thumb{background:var(--border);border-radius:2px}
+
+/* RESPONSIVE */
+@media(max-width:900px){
+  .kpi-grid{grid-template-columns:1fr 1fr}
+  .sys-grid{grid-template-columns:1fr}
+  .charts-grid{grid-template-columns:1fr}
+  .form-grid{grid-template-columns:1fr}
+  .main{padding:16px}
+  .hdr,.nav{padding-left:16px;padding-right:16px}
+  .gantt-hdr,.gantt-row{grid-template-columns:180px 70px 70px 1fr}
+}
+</style>
+</head>
+<body>
+
+<header class="hdr">
+  <div class="hdr-left">
+    <div class="hdr-logo">ОВиК</div>
+    <div class="hdr-meta">ОНКОДИСПАНСЕР · СТАВРОПОЛЬ · 48 000 М²</div>
+  </div>
+  <div class="hdr-right">
+    <div class="live"><div class="live-dot"></div>LIVE</div>
+    <div class="clock" id="clock"></div>
+  </div>
+</header>
+
+<nav class="nav">
+  <button class="ntab active" data-page="dashboard">Дашборд</button>
+  <button class="ntab" data-page="gantt">План-график</button>
+  <button class="ntab" data-page="charts">Аналитика</button>
+  <button class="ntab" data-page="report">Отчёт ИТР</button>
+  <button class="ntab" data-page="log">Журнал</button>
+  <button class="ntab" data-page="issues">Проблемы</button>
+</nav>
+
+<main class="main">
+
+<!-- ══════════════════ DASHBOARD ══════════════════ -->
+<div id="page-dashboard" class="page active">
+  <div class="kpi-grid" id="kpiGrid">
+    <div class="loading">Загрузка данных</div>
+  </div>
+  <div class="stitle">Статус систем</div>
+  <div class="sys-grid" id="sysGrid">
+    <div class="loading">Загрузка</div>
+  </div>
+  <div class="stitle">Команда — активность сегодня</div>
+  <div class="team-list" id="teamList">
+    <div class="loading">Загрузка</div>
+  </div>
+</div>
+
+<!-- ══════════════════ GANTT ══════════════════ -->
+<div id="page-gantt" class="page">
+  <div class="stitle">План-график работ</div>
+  <div class="gantt">
+    <div class="gantt-hdr">
+      <div class="gh">Работа / Система</div>
+      <div class="gh">Ответств.</div>
+      <div class="gh">Факт / План</div>
+      <div class="gh">Прогресс</div>
+    </div>
+    <div id="ganttBody"><div class="loading">Загрузка</div></div>
+  </div>
+  <div class="legend">
+    <div class="legend-item"><div class="legend-dot" style="background:var(--ok)"></div>В графике</div>
+    <div class="legend-item"><div class="legend-dot" style="background:var(--warn)"></div>Отставание</div>
+    <div class="legend-item"><div class="legend-dot" style="background:var(--danger)"></div>Критично</div>
+    <div class="legend-item"><div class="legend-dot" style="background:var(--blue)"></div>Не начато</div>
+  </div>
+</div>
+
+<!-- ══════════════════ CHARTS ══════════════════ -->
+<div id="page-charts" class="page">
+  <div class="stitle">Аналитика объекта</div>
+  <div class="charts-grid">
+    <div class="chart-card">
+      <div class="chart-title">Прогресс по системам — факт vs план (%)</div>
+      <div class="chart-wrap"><canvas id="chartSystems"></canvas></div>
+    </div>
+    <div class="chart-card">
+      <div class="chart-title">Распределение задач по статусам</div>
+      <div class="chart-wrap"><canvas id="chartStatus"></canvas></div>
+    </div>
+    <div class="chart-card">
+      <div class="chart-title">Готовность по зонам (%)</div>
+      <div class="chart-wrap"><canvas id="chartZones"></canvas></div>
+    </div>
+    <div class="chart-card">
+      <div class="chart-title">Отчёты ИТР — последние 7 дней</div>
+      <div class="chart-wrap"><canvas id="chartReports"></canvas></div>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════ REPORT FORM ══════════════════ -->
+<div id="page-report" class="page">
+  <div class="stitle">Ежедневный отчёт ИТР</div>
+  <div class="form-grid">
+    <div class="fcard">
+      <div class="fcard-title">Кто отчитывается</div>
+      <div class="field"><label>Должность</label>
+        <select id="f-role">
+          <option>Инженер</option>
+          <option>Помощник РП</option>
+          <option>Бригадир</option>
+        </select>
+      </div>
+      <div class="field"><label>Дата</label><input type="date" id="f-date"></div>
+      <div class="field"><label>Зона работ</label>
+        <select id="f-zone">
+          <option>Корпус А — подвал</option>
+          <option>Корпус А — 1 этаж</option>
+          <option>Корпус А — 2 этаж</option>
+          <option>Корпус А — 3 этаж</option>
+          <option>Корпус Б — подвал</option>
+          <option>Корпус Б — 1 этаж</option>
+          <option>Корпус Б — 2 этаж</option>
+          <option>ИТП / ЦТП</option>
+          <option>Кровля</option>
+        </select>
+      </div>
+      <div class="field"><label>Система</label>
+        <select id="f-system">
+          <option>ОВ — Вентиляция</option>
+          <option>ОВ — Отопление</option>
+          <option>ХС — Холодное водоснабжение</option>
+          <option>ТС — Теплоснабжение</option>
+          <option>Несколько систем</option>
+        </select>
+      </div>
+    </div>
+    <div class="fcard">
+      <div class="fcard-title">Прогресс задачи</div>
+      <div class="field"><label>Задача</label><input type="text" id="f-task" placeholder="Монтаж воздуховодов, ось 3–5"></div>
+      <div class="field"><label>Выполнено (%)</label>
+        <div class="range-row">
+          <input type="range" id="f-progress" min="0" max="100" value="50" oninput="document.getElementById('pval').textContent=this.value+'%'">
+          <div class="range-val" id="pval">50%</div>
+        </div>
+      </div>
+      <div class="field"><label>Рабочих на задаче</label><input type="number" id="f-workers" min="1" max="60" value="4"></div>
+      <div class="field"><label>Статус</label>
+        <select id="f-status">
+          <option>В графике</option>
+          <option>Небольшое отставание</option>
+          <option>Критическое отставание</option>
+          <option>Приостановлено</option>
+        </select>
+      </div>
+    </div>
+    <div class="fcard full">
+      <div class="fcard-title">Выполненные работы</div>
+      <div class="checks">
+        <label class="check-item"><input type="checkbox"><span>Монтаж воздуховодов прямоугольных</span><span class="check-sys">ОВ</span></label>
+        <label class="check-item"><input type="checkbox"><span>Монтаж воздуховодов круглых (спирально-навивных)</span><span class="check-sys">ОВ</span></label>
+        <label class="check-item"><input type="checkbox"><span>Установка вентиляционных агрегатов / АУУ</span><span class="check-sys">ОВ</span></label>
+        <label class="check-item"><input type="checkbox"><span>Прокладка трубопровода ХВС</span><span class="check-sys">ХС</span></label>
+        <label class="check-item"><input type="checkbox"><span>Прокладка трубопровода ТС</span><span class="check-sys">ТС</span></label>
+        <label class="check-item"><input type="checkbox"><span>Монтаж теплоизоляции трубопроводов</span><span class="check-sys">ТС/ХС</span></label>
+        <label class="check-item"><input type="checkbox"><span>Установка запорной арматуры</span><span class="check-sys">ТС/ХС</span></label>
+        <label class="check-item"><input type="checkbox"><span>Гидравлические испытания</span><span class="check-sys">ТС/ХС</span></label>
+        <label class="check-item"><input type="checkbox"><span>Оформление исполнительной документации</span><span class="check-sys">ИД</span></label>
+      </div>
+    </div>
+    <div class="fcard">
+      <div class="fcard-title">Проблемы и блокеры</div>
+      <div class="field"><label>Описание проблемы</label><textarea id="f-problem" placeholder="Нет поставки фасонины ø200..."></textarea></div>
+      <div class="field"><label>Приоритет</label>
+        <select id="f-priority">
+          <option>Нет проблем</option>
+          <option>Средний — решить в течение недели</option>
+          <option>Высокий — нужно решение завтра</option>
+          <option>Критический — стоп-работы</option>
+        </select>
+      </div>
+    </div>
+    <div class="fcard">
+      <div class="fcard-title">Планы на завтра</div>
+      <div class="field"><label>Что планируется выполнить</label><textarea id="f-tomorrow" placeholder="Продолжение монтажа, секция 5–7..."></textarea></div>
+      <div class="field"><label>Потребности / что нужно обеспечить</label><textarea id="f-needs" placeholder="Хомуты М10, 200 шт..."></textarea></div>
+    </div>
+    <div class="fcard full">
+      <button class="submit-btn" id="submitBtn" onclick="submitReport()">СДАТЬ ОТЧЁТ</button>
+      <div class="success-msg" id="successMsg">✓ ОТЧЁТ ПРИНЯТ — ЗАФИКСИРОВАН В БАЗЕ ДАННЫХ</div>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════ LOG ══════════════════ -->
+<div id="page-log" class="page">
+  <div class="stitle">Журнал отчётов</div>
+  <div class="log-list" id="logList"><div class="loading">Загрузка</div></div>
+</div>
+
+<!-- ══════════════════ ISSUES ══════════════════ -->
+<div id="page-issues" class="page">
+  <div class="stitle">Открытые проблемы</div>
+  <div id="issuesList"><div class="loading">Загрузка</div></div>
+</div>
+
+</main>
+
+<script>
+// ══════════════════════════════════════════
+// CONFIG
+// ══════════════════════════════════════════
+const SUPABASE_URL = 'https://noeklgovpeyngrhxueno.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_s3SdrumQLCjK29TLP8N81w_li4uUEnQ';
+const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+// ══════════════════════════════════════════
+// CLOCK
+// ══════════════════════════════════════════
+function updateClock() {
+  const now = new Date();
+  document.getElementById('clock').textContent =
+    now.toLocaleDateString('ru-RU',{day:'2-digit',month:'short',year:'numeric'}) + ' · ' +
+    now.toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'});
+}
+updateClock(); setInterval(updateClock, 10000);
+document.getElementById('f-date').valueAsDate = new Date();
+
+// ══════════════════════════════════════════
+// TABS
+// ══════════════════════════════════════════
+document.querySelectorAll('.ntab').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.ntab').forEach(b => b.classList.remove('active'));
+    document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+    btn.classList.add('active');
+    document.getElementById('page-' + btn.dataset.page).classList.add('active');
+    if (btn.dataset.page === 'charts') renderCharts();
+    if (btn.dataset.page === 'log') loadLog();
+    if (btn.dataset.page === 'issues') loadIssues();
+  });
+});
+
+// ══════════════════════════════════════════
+// COLOR HELPERS
+// ══════════════════════════════════════════
+function statusColor(s) {
+  if(s==='ok') return 'var(--ok)';
+  if(s==='warn') return 'var(--warn)';
+  if(s==='late') return 'var(--danger)';
+  return 'var(--blue)';
+}
+function statusBadge(s) {
+  const map = {ok:'b-ok',warn:'b-warn',late:'b-late',upcoming:'b-plan'};
+  const label = {ok:'В ГРАФИКЕ',warn:'ОТСТАВАНИЕ',late:'КРИТИЧНО',upcoming:'НЕ НАЧАТО'};
+  return `<span class="badge ${map[s]||'b-plan'}">${label[s]||s.toUpperCase()}</span>`;
+}
+
+// ══════════════════════════════════════════
+// LOAD TASKS
+// ══════════════════════════════════════════
+let tasksCache = [];
+
+async function loadTasks() {
+  const { data, error } = await sb.from('tasks').select('*').order('system');
+  if (error) { console.error(error); return []; }
+  tasksCache = data || [];
+  return tasksCache;
+}
+
+// ══════════════════════════════════════════
+// DASHBOARD
+// ══════════════════════════════════════════
+async function loadDashboard() {
+  const tasks = await loadTasks();
+  const today = new Date().toISOString().slice(0,10);
+  const { data: reports } = await sb.from('reports').select('author,date').gte('date', today);
+
+  // KPI
+  const totalTasks = tasks.length;
+  const lateTasks = tasks.filter(t => t.status === 'late').length;
+  const avgFact = tasks.length ? Math.round(tasks.reduce((a,t)=>a+t.fact_percent,0)/tasks.length) : 0;
+  const todayReports = reports ? [...new Set(reports.map(r=>r.author))].length : 0;
+
+  const kpiData = [
+    { label:'Готовность объекта', val: avgFact+'%', unit:'среднее по всем системам', sub:'по '+totalTasks+' задачам', color:'var(--ok)' },
+    { label:'Задач с отставанием', val: lateTasks, unit:'требуют внимания', sub:'из '+totalTasks+' активных', color:'var(--warn)' },
+    { label:'Отчётов сегодня', val: todayReports+'/3', unit:'ИТР отчитались', sub: todayReports===3?'✓ Все сдали':'Ожидается: '+(3-todayReports), color: todayReports===3?'var(--ok)':'var(--danger)' },
+    { label:'Всего задач', val: totalTasks, unit:'в план-графике', sub:tasks.filter(t=>t.status==='ok').length+' в графике', color:'var(--blue)' },
+  ];
+
+  document.getElementById('kpiGrid').innerHTML = kpiData.map(k => `
+    <div class="kpi">
+      <div class="kpi-bar" style="background:${k.color}"></div>
+      <div class="kpi-label">${k.label}</div>
+      <div class="kpi-val">${k.val}</div>
+      <div class="kpi-unit">${k.unit}</div>
+      <div class="kpi-sub">${k.sub}</div>
+    </div>`).join('');
+
+  // Systems
+  const systems = {};
+  tasks.forEach(t => {
+    const s = t.system.split('/')[0].split('—')[0].trim().split(' ')[0];
+    if (!systems[s]) systems[s] = { plan:[], fact:[], name: t.system };
+    systems[s].plan.push(t.plan_percent);
+    systems[s].fact.push(t.fact_percent);
+  });
+  const sysColors = { ОВ:'var(--warn)', ХС:'var(--ok)', ТС:'var(--danger)', 'ТС/ХС':'var(--blue)' };
+  const sysNames = { ОВ:'Вентиляция / ОВ', ХС:'Холодное водоснабжение / ХС', ТС:'Теплоснабжение / ТС' };
+
+  document.getElementById('sysGrid').innerHTML = Object.entries(systems).slice(0,3).map(([key, val]) => {
+    const avgPlan = Math.round(val.plan.reduce((a,b)=>a+b,0)/val.plan.length);
+    const avgFact = Math.round(val.fact.reduce((a,b)=>a+b,0)/val.fact.length);
+    const diff = avgFact - avgPlan;
+    const status = diff >= 0 ? 'ok' : diff > -15 ? 'warn' : 'late';
+    const color = sysColors[key] || 'var(--blue)';
+    return `
+    <div class="sys-card">
+      <div class="sys-label">${sysNames[key] || key}</div>
+      <div class="sys-row">
+        <div class="sys-pct" style="color:${color}">${avgFact}%</div>
+        ${statusBadge(status)}
+      </div>
+      <div class="sys-track"><div class="sys-fill" style="width:${avgFact}%;background:${color}"></div></div>
+      <div class="sys-detail">Факт: ${avgFact}% · План: ${avgPlan}%<br>${diff >= 0 ? '↑ Опережение' : '↓ Отставание'} ${Math.abs(diff)}%</div>
+    </div>`;
+  }).join('');
+
+  // Team
+  const roles = ['Инженер','Помощник РП','Бригадир'];
+  const reportedToday = reports ? [...new Set(reports.map(r=>r.author))] : [];
+  const initials = { 'Инженер':'ИН', 'Помощник РП':'ПМ', 'Бригадир':'БР' };
+  const colors = {
+    'Инженер': reportedToday.includes('Инженер') ? 'rgba(59,255,138,.15)' : 'rgba(255,59,59,.1)',
+    'Помощник РП': reportedToday.includes('Помощник РП') ? 'rgba(59,255,138,.15)' : 'rgba(255,59,59,.1)',
+    'Бригадир': reportedToday.includes('Бригадир') ? 'rgba(59,255,138,.15)' : 'rgba(255,59,59,.1)',
+  };
+  const textColors = {
+    'Инженер': reportedToday.includes('Инженер') ? 'var(--ok)' : 'var(--danger)',
+    'Помощник РП': reportedToday.includes('Помощник РП') ? 'var(--ok)' : 'var(--danger)',
+    'Бригадир': reportedToday.includes('Бригадир') ? 'var(--ok)' : 'var(--danger)',
+  };
+
+  document.getElementById('teamList').innerHTML = roles.map(role => {
+    const reported = reportedToday.includes(role);
+    return `
+    <div class="team-item">
+      <div class="avatar" style="background:${colors[role]};border:1px solid;border-color:${textColors[role]};color:${textColors[role]}">${initials[role]}</div>
+      <div style="flex:1">
+        <div class="team-name">${role}</div>
+        <div class="team-last">${reported ? 'Отчёт сдан сегодня' : 'Ожидается отчёт за сегодня'}</div>
+      </div>
+      <span class="badge ${reported ? 'b-ok' : 'b-late'}">${reported ? 'ОТЧИТАЛСЯ' : 'НЕТ ОТЧЁТА'}</span>
+    </div>`;
+  }).join('');
+}
+
+// ══════════════════════════════════════════
+// GANTT
+// ══════════════════════════════════════════
+async function loadGantt() {
+  const tasks = tasksCache.length ? tasksCache : await loadTasks();
+  const colors = { ok:'var(--ok)', warn:'var(--warn)', late:'var(--danger)', upcoming:'var(--blue)' };
+
+  document.getElementById('ganttBody').innerHTML = tasks.map(t => `
+    <div class="gantt-row">
+      <div class="gr-name">
+        <div class="gr-name-text">${t.name}</div>
+        <div class="gr-sys">${t.system} · ${t.zone}</div>
+        <div style="margin-top:4px">${statusBadge(t.status)}</div>
+      </div>
+      <div class="gr-cell">${t.responsible}</div>
+      <div class="gr-cell">${t.fact_percent}% / ${t.plan_percent}%</div>
+      <div class="gr-bar">
+        <div class="bar-track">
+          <div class="bar-plan-bg" style="width:${t.plan_percent}%"></div>
+          <div class="bar-fact-fill" style="width:${t.fact_percent}%;background:${colors[t.status]||'var(--blue)'}"></div>
+        </div>
+        <div class="bar-labels"><span>Факт: ${t.fact_percent}%</span><span>План: ${t.plan_percent}%</span></div>
+      </div>
+    </div>`).join('');
+}
+
+// ══════════════════════════════════════════
+// CHARTS
+// ══════════════════════════════════════════
+let chartsRendered = false;
+async function renderCharts() {
+  if (chartsRendered) return;
+  chartsRendered = true;
+  const tasks = tasksCache.length ? tasksCache : await loadTasks();
+
+  const chartDefaults = {
+    plugins: { legend: { labels: { color: '#52606d', font: { family: 'IBM Plex Mono', size: 10 } } } },
+    scales: {
+      x: { grid: { color: '#1f2328' }, ticks: { color: '#52606d', font: { family: 'IBM Plex Mono', size: 10 } } },
+      y: { grid: { color: '#1f2328' }, ticks: { color: '#52606d', font: { family: 'IBM Plex Mono', size: 10 } } }
+    }
+  };
+
+  // Systems bar chart
+  const sysList = [...new Set(tasks.map(t=>t.system.split('/')[0].trim().split(' ')[0]))];
+  const sysData = sysList.map(s => {
+    const filtered = tasks.filter(t=>t.system.startsWith(s));
+    return {
+      plan: Math.round(filtered.reduce((a,t)=>a+t.plan_percent,0)/filtered.length),
+      fact: Math.round(filtered.reduce((a,t)=>a+t.fact_percent,0)/filtered.length),
+    };
+  });
+  new Chart(document.getElementById('chartSystems'), {
+    type: 'bar',
+    data: {
+      labels: sysList,
+      datasets: [
+        { label:'План', data: sysData.map(d=>d.plan), backgroundColor:'rgba(36,42,48,.8)', borderColor:'#242a30', borderWidth:1 },
+        { label:'Факт', data: sysData.map(d=>d.fact), backgroundColor:['rgba(255,184,48,.7)','rgba(59,255,138,.7)','rgba(255,59,59,.7)'], borderWidth:0 },
+      ]
+    },
+    options: { ...chartDefaults, responsive:true, maintainAspectRatio:false }
+  });
+
+  // Status pie
+  const statusCount = { ok:0, warn:0, late:0, upcoming:0 };
+  tasks.forEach(t => { if(statusCount[t.status]!==undefined) statusCount[t.status]++ });
+  new Chart(document.getElementById('chartStatus'), {
+    type: 'doughnut',
+    data: {
+      labels: ['В графике','Отставание','Критично','Не начато'],
+      datasets: [{ data: Object.values(statusCount), backgroundColor:['rgba(59,255,138,.7)','rgba(255,184,48,.7)','rgba(255,59,59,.7)','rgba(77,166,255,.7)'], borderWidth:0 }]
+    },
+    options: { responsive:true, maintainAspectRatio:false, plugins: { legend: { labels: { color:'#52606d', font:{ family:'IBM Plex Mono', size:10 } } } } }
+  });
+
+  // Zones bar
+  const zones = [...new Set(tasks.map(t=>t.zone))].slice(0,6);
+  const zoneData = zones.map(z => {
+    const filtered = tasks.filter(t=>t.zone===z);
+    return Math.round(filtered.reduce((a,t)=>a+t.fact_percent,0)/filtered.length);
+  });
+  new Chart(document.getElementById('chartZones'), {
+    type: 'bar',
+    data: {
+      labels: zones.map(z=>z.replace('Корпус ','К.')),
+      datasets: [{ label:'Готовность %', data:zoneData, backgroundColor:'rgba(77,166,255,.6)', borderWidth:0, borderRadius:2 }]
+    },
+    options: { ...chartDefaults, responsive:true, maintainAspectRatio:false, indexAxis:'y' }
+  });
+
+  // Reports last 7 days
+  const { data: rpts } = await sb.from('reports').select('date,author').order('date', { ascending:true });
+  const days = [];
+  for(let i=6; i>=0; i--) {
+    const d = new Date(); d.setDate(d.getDate()-i);
+    days.push(d.toISOString().slice(0,10));
+  }
+  const rptsByDay = days.map(d => (rpts||[]).filter(r=>r.date===d).length);
+  new Chart(document.getElementById('chartReports'), {
+    type: 'line',
+    data: {
+      labels: days.map(d => d.slice(5)),
+      datasets: [{ label:'Отчётов', data:rptsByDay, borderColor:'var(--accent)', backgroundColor:'rgba(232,255,71,.1)', fill:true, tension:.4, pointBackgroundColor:'var(--accent)', pointRadius:4 }]
+    },
+    options: { ...chartDefaults, responsive:true, maintainAspectRatio:false }
+  });
+}
+
+// ══════════════════════════════════════════
+// SUBMIT REPORT
+// ══════════════════════════════════════════
+async function submitReport() {
+  const btn = document.getElementById('submitBtn');
+  btn.disabled = true;
+  btn.textContent = 'ОТПРАВКА...';
+
+  const checked = [...document.querySelectorAll('.check-item input:checked')].map(c=>c.nextElementSibling.textContent);
+
+  const report = {
+    author: document.getElementById('f-role').value,
+    date: document.getElementById('f-date').value,
+    zone: document.getElementById('f-zone').value,
+    system: document.getElementById('f-system').value,
+    task_name: document.getElementById('f-task').value || 'Работы на объекте',
+    progress: parseInt(document.getElementById('f-progress').value),
+    workers: parseInt(document.getElementById('f-workers').value),
+    status: document.getElementById('f-status').value,
+    problem: document.getElementById('f-problem').value,
+    problem_priority: document.getElementById('f-priority').value,
+    tomorrow_plan: document.getElementById('f-tomorrow').value,
+    needs: document.getElementById('f-needs').value,
+  };
+
+  const { error } = await sb.from('reports').insert([report]);
+
+  if (error) {
+    alert('Ошибка: ' + error.message);
+    btn.disabled = false;
+    btn.textContent = 'СДАТЬ ОТЧЁТ';
+    return;
+  }
+
+  document.getElementById('successMsg').style.display = 'block';
+  btn.textContent = 'ОТЧЁТ СДАН ✓';
+  setTimeout(() => {
+    document.getElementById('successMsg').style.display = 'none';
+    btn.disabled = false;
+    btn.textContent = 'СДАТЬ ОТЧЁТ';
+  }, 4000);
+
+  // Refresh dashboard
+  loadDashboard();
+}
+
+// ══════════════════════════════════════════
+// LOAD LOG
+// ══════════════════════════════════════════
+async function loadLog() {
+  const { data, error } = await sb.from('reports').select('*').order('created_at', { ascending: false }).limit(50);
+  if (error || !data) { document.getElementById('logList').innerHTML = '<div style="padding:20px;font-family:var(--mono);font-size:12px;color:var(--muted)">Нет данных</div>'; return; }
+
+  if (data.length === 0) {
+    document.getElementById('logList').innerHTML = '<div style="padding:20px;font-family:var(--mono);font-size:12px;color:var(--muted)">Отчётов пока нет. Первый будет здесь после заполнения формы.</div>';
+    return;
+  }
+
+  const shortRole = r => r === 'Инженер' ? 'ИНЖЕНЕР' : r === 'Помощник РП' ? 'ПОМ.РП' : 'БРИГАДИР';
+  const sys = s => s.split('—')[0].trim().split(' ')[0];
+  const fmtDate = d => { const dt = new Date(d); return dt.toLocaleDateString('ru-RU',{day:'2-digit',month:'short'}); };
+
+  document.getElementById('logList').innerHTML = data.map(r => `
+    <div class="log-entry">
+      <div class="log-time">${fmtDate(r.created_at)}<br>${new Date(r.created_at).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'})}</div>
+      <div class="log-author">${shortRole(r.author)}</div>
+      <div class="log-body">
+        <div class="log-title">${r.task_name} — ${r.zone}</div>
+        <div class="log-detail">${r.system} · Прогресс: ${r.progress}% · ${r.workers} чел. · ${r.status}${r.problem ? ' · ⚠ '+r.problem.slice(0,60) : ''}</div>
+        <div class="log-tags">
+          <span class="log-tag">${sys(r.system)}</span>
+          <span class="log-tag">${r.zone.toUpperCase()}</span>
+          ${r.problem_priority && r.problem_priority !== 'Нет проблем' ? '<span class="log-tag" style="color:var(--warn)">ПРОБЛЕМА</span>' : ''}
+        </div>
+      </div>
+    </div>`).join('');
+}
+
+// ══════════════════════════════════════════
+// LOAD ISSUES
+// ══════════════════════════════════════════
+async function loadIssues() {
+  const { data, error } = await sb.from('issues').select('*').eq('status','open').order('created_at');
+
+  const staticIssues = [
+    { id:1, title:'🚨 Задержка поставки — труба стальная ДУ80, ТС корпус А', system:'ТС', zone:'Корпус А — 1 этаж', description:'Поставщик сдвинул отгрузку на 3 недели. Блокирует монтаж теплоснабжения корпуса А. Требуется альтернативный поставщик.', priority:'Критический', responsible:'Помощник РП', created_at: new Date().toISOString(), type:'critical' },
+    { id:2, title:'⚠️ Несоответствие проекта — трасса воздуховодов ось В/3', system:'ОВ', zone:'Корпус Б — подвал', description:'По проекту воздуховод ø560 проходит через проём, занятый балкой. Необходима корректировка трассы или запрос в ПИ.', priority:'Высокий', responsible:'Инженер', created_at: new Date().toISOString(), type:'warn' },
+    { id:3, title:'⚠️ Нехватка рабочих на ТС — отставание накапливается', system:'ТС', zone:'Корпус А', description:'На теплоснабжении работают 2 человека вместо 5. Трое на больничном. Если не восполнить — отставание станет критическим.', priority:'Высокий', responsible:'Бригадир', created_at: new Date().toISOString(), type:'warn' },
+  ];
+
+  const issues = (data && data.length > 0) ? data : staticIssues;
+  const fmtDate = d => new Date(d).toLocaleDateString('ru-RU',{day:'2-digit',month:'short',year:'numeric'});
+
+  document.getElementById('issuesList').innerHTML = issues.map((iss, i) => `
+    <div class="issue ${iss.type === 'warn' || iss.priority === 'Высокий' ? 'warn' : ''}">
+      <div class="issue-num">0${i+1}</div>
+      <div class="issue-body">
+        <div class="issue-title">${iss.title}</div>
+        <div class="issue-meta">Открыта: ${fmtDate(iss.created_at)} · Система: ${iss.system} · Зона: ${iss.zone}</div>
+        <div class="issue-desc">${iss.description}</div>
+        <div class="issue-tags">
+          <span class="log-tag">${iss.system}</span>
+          <span class="log-tag">${iss.priority.toUpperCase()}</span>
+        </div>
+      </div>
+      <div class="issue-owner">
+        <div class="issue-owner-label">Ответственный</div>
+        <div class="issue-owner-name">${iss.responsible}</div>
+        <div style="margin-top:6px">
+          <span class="badge ${iss.priority==='Критический'?'b-late':'b-warn'}">${iss.priority==='Критический'?'КРИТИЧНО':'СРОЧНО'}</span>
+        </div>
+      </div>
+    </div>`).join('');
+}
+
+// ══════════════════════════════════════════
+// INIT + REALTIME
+// ══════════════════════════════════════════
+loadDashboard();
+
+// Gantt loads when tab clicked
+document.querySelector('[data-page="gantt"]').addEventListener('click', loadGantt);
+
+// Realtime subscription
+sb.channel('reports').on('postgres_changes', { event:'INSERT', schema:'public', table:'reports' }, () => {
+  loadDashboard();
+}).subscribe();
+
+</script>
+</body>
+</html>
