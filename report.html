@@ -1,0 +1,452 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<title>Отчёт ИТР · ОВиК Онкодиспансер</title>
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+:root {
+  --bg: #0a0c0e;
+  --s1: #111416;
+  --s2: #181b1e;
+  --border: #242a30;
+  --accent: #e8ff47;
+  --ok: #3bff8a;
+  --warn: #ffb830;
+  --danger: #ff3b3b;
+  --text: #e2e8f0;
+  --muted: #52606d;
+  --mono: 'IBM Plex Mono', monospace;
+  --sans: 'IBM Plex Sans', sans-serif;
+  --display: 'Bebas Neue', sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--text);font-family:var(--sans);min-height:100vh;padding-bottom:40px}
+
+/* HEADER */
+.hdr{background:var(--s1);border-bottom:1px solid var(--border);padding:16px 20px;display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;z-index:10}
+.hdr-logo{font-family:var(--display);font-size:22px;letter-spacing:3px;color:var(--accent)}
+.hdr-sub{font-family:var(--mono);font-size:9px;color:var(--muted);letter-spacing:1px;margin-top:2px}
+.hdr-date{font-family:var(--mono);font-size:11px;color:var(--muted);text-align:right}
+
+/* WRAP */
+.wrap{max-width:560px;margin:0 auto;padding:20px 16px}
+
+/* STEP INDICATOR */
+.steps{display:flex;gap:4px;margin-bottom:24px}
+.step{flex:1;height:3px;background:var(--border);border-radius:2px;transition:background .3s}
+.step.active{background:var(--accent)}
+.step.done{background:var(--ok)}
+.step-label{font-family:var(--mono);font-size:10px;color:var(--muted);letter-spacing:1px;text-align:center;margin-bottom:10px}
+
+/* CARD */
+.card{background:var(--s1);border:1px solid var(--border);border-radius:4px;padding:20px;margin-bottom:12px}
+.card-title{font-family:var(--mono);font-size:10px;color:var(--accent);letter-spacing:2px;text-transform:uppercase;margin-bottom:18px;padding-bottom:10px;border-bottom:1px solid var(--border)}
+
+/* FIELDS */
+.field{margin-bottom:14px}
+.field:last-child{margin-bottom:0}
+.field label{display:block;font-family:var(--mono);font-size:9px;color:var(--muted);letter-spacing:1px;text-transform:uppercase;margin-bottom:6px}
+.field input,.field select,.field textarea{width:100%;background:var(--bg);border:1px solid var(--border);color:var(--text);font-family:var(--sans);font-size:15px;padding:12px 14px;outline:none;border-radius:4px;transition:border-color .2s;-webkit-appearance:none}
+.field input:focus,.field select:focus,.field textarea:focus{border-color:var(--accent)}
+.field textarea{resize:none;min-height:80px;line-height:1.5}
+.field select{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%2352606d' stroke-width='1.5' fill='none'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 14px center;padding-right:36px}
+.field select option{background:var(--s2)}
+
+/* PROGRESS SLIDER */
+.slider-wrap{padding:4px 0}
+.slider-row{display:flex;align-items:center;gap:12px;margin-bottom:8px}
+.slider-row input[type=range]{flex:1;-webkit-appearance:none;height:6px;background:var(--border);border-radius:3px;outline:none}
+.slider-row input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:22px;height:22px;border-radius:50%;background:var(--accent);cursor:pointer;box-shadow:0 0 0 4px rgba(232,255,71,.15)}
+.slider-val{font-family:var(--display);font-size:32px;color:var(--accent);min-width:56px;text-align:right;line-height:1}
+.slider-marks{display:flex;justify-content:space-between;font-family:var(--mono);font-size:9px;color:var(--muted)}
+
+/* CHECKS */
+.checks{display:grid;gap:6px}
+.check-item{display:flex;align-items:center;gap:12px;padding:12px 14px;background:var(--bg);border:1px solid var(--border);border-radius:4px;cursor:pointer;transition:border-color .15s;-webkit-tap-highlight-color:transparent}
+.check-item:active{background:var(--s2)}
+.check-item input[type=checkbox]{width:18px;height:18px;accent-color:var(--accent);flex-shrink:0}
+.check-text{font-size:14px;line-height:1.3;flex:1}
+.check-sys{font-family:var(--mono);font-size:9px;color:var(--muted);flex-shrink:0}
+
+/* PROBLEM PILLS */
+.pills{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:14px}
+.pill{padding:10px 12px;background:var(--bg);border:1px solid var(--border);border-radius:4px;font-size:13px;text-align:center;cursor:pointer;transition:all .15s;-webkit-tap-highlight-color:transparent;line-height:1.3}
+.pill:active,.pill.selected{border-color:var(--accent);background:rgba(232,255,71,.07);color:var(--accent)}
+.pill.p-warn.selected{border-color:var(--warn);background:rgba(255,184,48,.07);color:var(--warn)}
+.pill.p-danger.selected{border-color:var(--danger);background:rgba(255,59,59,.07);color:var(--danger)}
+
+/* STATUS PILLS */
+.status-pills{display:grid;gap:6px}
+.status-pill{padding:12px 14px;background:var(--bg);border:1px solid var(--border);border-radius:4px;font-size:14px;cursor:pointer;display:flex;align-items:center;gap:10px;transition:all .15s;-webkit-tap-highlight-color:transparent}
+.status-pill .dot{width:8px;height:8px;border-radius:50%;flex-shrink:0}
+.status-pill.selected-ok{border-color:var(--ok);background:rgba(59,255,138,.07)}
+.status-pill.selected-warn{border-color:var(--warn);background:rgba(255,184,48,.07)}
+.status-pill.selected-late{border-color:var(--danger);background:rgba(255,59,59,.07)}
+.status-pill.selected-pause{border-color:var(--muted);background:rgba(82,96,109,.07)}
+
+/* SUBMIT */
+.submit-btn{width:100%;background:var(--accent);color:#000;border:none;font-family:var(--display);font-size:22px;letter-spacing:3px;padding:18px;border-radius:4px;cursor:pointer;transition:opacity .2s,transform .1s;margin-top:4px;-webkit-tap-highlight-color:transparent}
+.submit-btn:active{transform:scale(.98)}
+.submit-btn:disabled{opacity:.4;cursor:not-allowed}
+
+/* SUCCESS SCREEN */
+.success{display:none;text-align:center;padding:48px 20px}
+.success-icon{font-size:64px;margin-bottom:20px}
+.success-title{font-family:var(--display);font-size:36px;letter-spacing:3px;color:var(--ok);margin-bottom:10px}
+.success-sub{font-family:var(--mono);font-size:12px;color:var(--muted);letter-spacing:1px;line-height:1.8}
+.new-report-btn{margin-top:28px;background:var(--s1);border:1px solid var(--border);color:var(--text);font-family:var(--mono);font-size:12px;letter-spacing:1px;padding:14px 24px;border-radius:4px;cursor:pointer;width:100%}
+
+/* REQUIRED MARK */
+.req{color:var(--accent);margin-left:2px}
+
+/* CHAR COUNTER */
+.char-count{font-family:var(--mono);font-size:9px;color:var(--muted);text-align:right;margin-top:4px}
+
+::-webkit-scrollbar{width:3px}
+::-webkit-scrollbar-track{background:var(--bg)}
+::-webkit-scrollbar-thumb{background:var(--border)}
+</style>
+</head>
+<body>
+
+<header class="hdr">
+  <div>
+    <div class="hdr-logo">ОТЧЁТ ИТР</div>
+    <div class="hdr-sub">ОНКОДИСПАНСЕР · СТАВРОПОЛЬ</div>
+  </div>
+  <div class="hdr-date" id="hdrDate"></div>
+</header>
+
+<div class="wrap">
+
+  <!-- STEP INDICATOR -->
+  <div class="step-label" id="stepLabel">ШАГ 1 ИЗ 4 — КТО И ГДЕ</div>
+  <div class="steps">
+    <div class="step active" id="s1"></div>
+    <div class="step" id="s2"></div>
+    <div class="step" id="s3"></div>
+    <div class="step" id="s4"></div>
+  </div>
+
+  <!-- FORM -->
+  <div id="formWrap">
+
+    <!-- STEP 1: КТО И ГДЕ -->
+    <div id="step1">
+      <div class="card">
+        <div class="card-title">Кто отчитывается</div>
+        <div class="field">
+          <label>Должность <span class="req">*</span></label>
+          <select id="f-role">
+            <option value="">— выбери —</option>
+            <option>Инженер</option>
+            <option>Помощник РП</option>
+            <option>Бригадир</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>Дата отчёта <span class="req">*</span></label>
+          <input type="date" id="f-date">
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-title">Где работали</div>
+        <div class="field">
+          <label>Зона / этаж <span class="req">*</span></label>
+          <select id="f-zone">
+            <option value="">— выбери зону —</option>
+            <option>Корпус А — подвал</option>
+            <option>Корпус А — 1 этаж</option>
+            <option>Корпус А — 2 этаж</option>
+            <option>Корпус А — 3 этаж</option>
+            <option>Корпус Б — подвал</option>
+            <option>Корпус Б — 1 этаж</option>
+            <option>Корпус Б — 2 этаж</option>
+            <option>ИТП / ЦТП</option>
+            <option>Кровля</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>Система <span class="req">*</span></label>
+          <select id="f-system">
+            <option value="">— выбери систему —</option>
+            <option>ОВ — Вентиляция</option>
+            <option>ОВ — Отопление</option>
+            <option>ХС — Холодное водоснабжение</option>
+            <option>ТС — Теплоснабжение</option>
+            <option>Несколько систем</option>
+          </select>
+        </div>
+      </div>
+      <button class="submit-btn" onclick="nextStep(1)">ДАЛЕЕ →</button>
+    </div>
+
+    <!-- STEP 2: ЧТО СДЕЛАЛИ -->
+    <div id="step2" style="display:none">
+      <div class="card">
+        <div class="card-title">Что выполнили сегодня</div>
+        <div class="checks">
+          <label class="check-item"><input type="checkbox"><span class="check-text">Монтаж воздуховодов прямоугольных</span><span class="check-sys">ОВ</span></label>
+          <label class="check-item"><input type="checkbox"><span class="check-text">Монтаж воздуховодов круглых</span><span class="check-sys">ОВ</span></label>
+          <label class="check-item"><input type="checkbox"><span class="check-text">Установка вент. агрегатов / АУУ</span><span class="check-sys">ОВ</span></label>
+          <label class="check-item"><input type="checkbox"><span class="check-text">Прокладка трубопровода ХВС</span><span class="check-sys">ХС</span></label>
+          <label class="check-item"><input type="checkbox"><span class="check-text">Прокладка трубопровода ТС</span><span class="check-sys">ТС</span></label>
+          <label class="check-item"><input type="checkbox"><span class="check-text">Монтаж теплоизоляции</span><span class="check-sys">ТС/ХС</span></label>
+          <label class="check-item"><input type="checkbox"><span class="check-text">Установка запорной арматуры</span><span class="check-sys">ТС/ХС</span></label>
+          <label class="check-item"><input type="checkbox"><span class="check-text">Гидравлические испытания</span><span class="check-sys">ТС/ХС</span></label>
+          <label class="check-item"><input type="checkbox"><span class="check-text">Оформление исполнительной документации</span><span class="check-sys">ИД</span></label>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-title">Прогресс задачи</div>
+        <div class="field">
+          <label>Название задачи</label>
+          <input type="text" id="f-task" placeholder="Монтаж воздуховодов, ось 3–5">
+        </div>
+        <div class="field">
+          <label>Выполнено — передвинь ползунок</label>
+          <div class="slider-wrap">
+            <div class="slider-row">
+              <input type="range" id="f-progress" min="0" max="100" value="50" step="5"
+                oninput="document.getElementById('pval').textContent=this.value+'%'">
+              <div class="slider-val" id="pval">50%</div>
+            </div>
+            <div class="slider-marks"><span>0%</span><span>25%</span><span>50%</span><span>75%</span><span>100%</span></div>
+          </div>
+        </div>
+        <div class="field">
+          <label>Рабочих на задаче сегодня</label>
+          <input type="number" id="f-workers" min="1" max="60" value="4" inputmode="numeric">
+        </div>
+        <div class="field">
+          <label>Статус <span class="req">*</span></label>
+          <div class="status-pills">
+            <div class="status-pill" onclick="selectStatus(this,'ok')" data-val="В графике">
+              <div class="dot" style="background:var(--ok)"></div>✅ В графике
+            </div>
+            <div class="status-pill" onclick="selectStatus(this,'warn')" data-val="Небольшое отставание">
+              <div class="dot" style="background:var(--warn)"></div>⚠️ Небольшое отставание
+            </div>
+            <div class="status-pill" onclick="selectStatus(this,'late')" data-val="Критическое отставание">
+              <div class="dot" style="background:var(--danger)"></div>🔴 Критическое отставание
+            </div>
+            <div class="status-pill" onclick="selectStatus(this,'pause')" data-val="Приостановлено">
+              <div class="dot" style="background:var(--muted)"></div>⏸ Приостановлено
+            </div>
+          </div>
+        </div>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+        <button class="submit-btn" style="background:var(--s2);color:var(--text);font-size:16px" onclick="prevStep(2)">← НАЗАД</button>
+        <button class="submit-btn" onclick="nextStep(2)">ДАЛЕЕ →</button>
+      </div>
+    </div>
+
+    <!-- STEP 3: ПРОБЛЕМЫ -->
+    <div id="step3" style="display:none">
+      <div class="card">
+        <div class="card-title">Проблемы и блокеры</div>
+        <div class="field">
+          <label>Есть проблема?</label>
+          <div class="pills">
+            <div class="pill" onclick="selectPill(this,'none')" data-val="Нет проблем">✅ Нет проблем</div>
+            <div class="pill p-warn" onclick="selectPill(this,'medium')" data-val="Средний">⚠️ Есть проблема</div>
+            <div class="pill p-danger" onclick="selectPill(this,'high')" data-val="Высокий">🔴 Серьёзная</div>
+            <div class="pill p-danger" onclick="selectPill(this,'critical')" data-val="Критический">🚨 Стоп-работы</div>
+          </div>
+        </div>
+        <div class="field" id="problemField" style="display:none">
+          <label>Описание проблемы</label>
+          <textarea id="f-problem" placeholder="Нет поставки фасонины ø200, задержка 3 дня..." maxlength="500" oninput="updateCharCount(this,'pc')"></textarea>
+          <div class="char-count" id="pc">0 / 500</div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-title">Планы на завтра</div>
+        <div class="field">
+          <label>Что планируется</label>
+          <textarea id="f-tomorrow" placeholder="Продолжение монтажа, секция 5–7..." maxlength="300" oninput="updateCharCount(this,'tc')"></textarea>
+          <div class="char-count" id="tc">0 / 300</div>
+        </div>
+        <div class="field">
+          <label>Что нужно обеспечить</label>
+          <textarea id="f-needs" placeholder="Хомуты М10 — 200 шт, уголки 40х40..." maxlength="300" oninput="updateCharCount(this,'nc')"></textarea>
+          <div class="char-count" id="nc">0 / 300</div>
+        </div>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+        <button class="submit-btn" style="background:var(--s2);color:var(--text);font-size:16px" onclick="prevStep(3)">← НАЗАД</button>
+        <button class="submit-btn" onclick="nextStep(3)">ДАЛЕЕ →</button>
+      </div>
+    </div>
+
+    <!-- STEP 4: ПОДТВЕРЖДЕНИЕ -->
+    <div id="step4" style="display:none">
+      <div class="card">
+        <div class="card-title">Проверь перед отправкой</div>
+        <div id="reviewContent" style="display:grid;gap:10px"></div>
+      </div>
+      <button class="submit-btn" id="submitBtn" onclick="submitReport()">ОТПРАВИТЬ ОТЧЁТ</button>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px">
+        <button class="submit-btn" style="background:var(--s2);color:var(--text);font-size:14px;padding:14px" onclick="prevStep(4)">← ИСПРАВИТЬ</button>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- SUCCESS -->
+  <div class="success" id="successScreen">
+    <div class="success-icon">✅</div>
+    <div class="success-title">ОТЧЁТ ПРИНЯТ</div>
+    <div class="success-sub">
+      ЗАФИКСИРОВАН В БАЗЕ ДАННЫХ<br>
+      РП ВИДИТ ТВОЙ ОТЧЁТ В РЕАЛЬНОМ ВРЕМЕНИ<br><br>
+      <span id="successMeta"></span>
+    </div>
+    <button class="new-report-btn" onclick="resetForm()">ЗАПОЛНИТЬ ЕЩЁ РАЗ</button>
+  </div>
+
+</div>
+
+<script>
+const SUPABASE_URL = 'https://noeklgovpeyngrhxueno.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_s3SdrumQLCjK29TLP8N81w_li4uUEnQ';
+const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+// Date
+const now = new Date();
+document.getElementById('f-date').valueAsDate = now;
+document.getElementById('hdrDate').innerHTML =
+  now.toLocaleDateString('ru-RU',{day:'2-digit',month:'long'}) + '<br>' +
+  now.toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'});
+
+// Char counter
+function updateCharCount(el, id) {
+  document.getElementById(id).textContent = el.value.length + ' / ' + el.maxLength;
+}
+
+// Status selection
+let selectedStatus = '';
+function selectStatus(el, type) {
+  document.querySelectorAll('.status-pill').forEach(p => p.className = 'status-pill');
+  el.classList.add('selected-' + type);
+  selectedStatus = el.dataset.val;
+}
+
+// Problem pills
+let selectedPriority = '';
+function selectPill(el, type) {
+  document.querySelectorAll('.pill').forEach(p => p.classList.remove('selected'));
+  el.classList.add('selected');
+  selectedPriority = el.dataset.val;
+  document.getElementById('problemField').style.display =
+    (type === 'none') ? 'none' : 'block';
+  if (type === 'none') document.getElementById('f-problem').value = '';
+}
+
+// Steps
+const stepLabels = ['','ШАГ 1 ИЗ 4 — КТО И ГДЕ','ШАГ 2 ИЗ 4 — ЧТО СДЕЛАНО','ШАГ 3 ИЗ 4 — ПРОБЛЕМЫ','ШАГ 4 ИЗ 4 — ПОДТВЕРЖДЕНИЕ'];
+
+function showStep(n) {
+  [1,2,3,4].forEach(i => {
+    document.getElementById('step'+i).style.display = i===n ? 'block' : 'none';
+    const s = document.getElementById('s'+i);
+    s.className = 'step' + (i < n ? ' done' : i === n ? ' active' : '');
+  });
+  document.getElementById('stepLabel').textContent = stepLabels[n];
+  window.scrollTo({top:0, behavior:'smooth'});
+}
+
+function nextStep(from) {
+  if (from === 1) {
+    if (!document.getElementById('f-role').value) { alert('Выбери должность'); return; }
+    if (!document.getElementById('f-zone').value) { alert('Выбери зону работ'); return; }
+    if (!document.getElementById('f-system').value) { alert('Выбери систему'); return; }
+  }
+  if (from === 2) {
+    if (!selectedStatus) { alert('Выбери статус задачи'); return; }
+  }
+  if (from === 3) {
+    if (!selectedPriority) { alert('Выбери: есть проблема или нет'); return; }
+    buildReview();
+  }
+  showStep(from + 1);
+}
+
+function prevStep(from) { showStep(from - 1); }
+
+function buildReview() {
+  const role = document.getElementById('f-role').value;
+  const date = document.getElementById('f-date').value;
+  const zone = document.getElementById('f-zone').value;
+  const system = document.getElementById('f-system').value;
+  const task = document.getElementById('f-task').value || 'Не указана';
+  const progress = document.getElementById('f-progress').value;
+  const workers = document.getElementById('f-workers').value;
+  const problem = document.getElementById('f-problem').value;
+
+  const rows = [
+    ['Кто', role],
+    ['Дата', new Date(date).toLocaleDateString('ru-RU')],
+    ['Зона', zone],
+    ['Система', system],
+    ['Задача', task],
+    ['Прогресс', progress + '%'],
+    ['Рабочих', workers + ' чел.'],
+    ['Статус', selectedStatus],
+    ['Проблема', selectedPriority + (problem ? ': ' + problem.slice(0,60) : '')],
+  ];
+
+  document.getElementById('reviewContent').innerHTML = rows.map(([k,v]) => `
+    <div style="display:flex;gap:12px;padding:8px 0;border-bottom:1px solid var(--border)">
+      <div style="font-family:var(--mono);font-size:10px;color:var(--muted);min-width:80px;padding-top:2px">${k}</div>
+      <div style="font-size:14px;flex:1">${v}</div>
+    </div>`).join('');
+}
+
+async function submitReport() {
+  const btn = document.getElementById('submitBtn');
+  btn.disabled = true;
+  btn.textContent = 'ОТПРАВКА...';
+
+  const report = {
+    author: document.getElementById('f-role').value,
+    date: document.getElementById('f-date').value,
+    zone: document.getElementById('f-zone').value,
+    system: document.getElementById('f-system').value,
+    task_name: document.getElementById('f-task').value || 'Работы на объекте',
+    progress: parseInt(document.getElementById('f-progress').value),
+    workers: parseInt(document.getElementById('f-workers').value),
+    status: selectedStatus,
+    problem: document.getElementById('f-problem').value,
+    problem_priority: selectedPriority,
+    tomorrow_plan: document.getElementById('f-tomorrow').value,
+    needs: document.getElementById('f-needs').value,
+  };
+
+  const { error } = await sb.from('reports').insert([report]);
+
+  if (error) {
+    alert('Ошибка отправки: ' + error.message);
+    btn.disabled = false;
+    btn.textContent = 'ОТПРАВИТЬ ОТЧЁТ';
+    return;
+  }
+
+  document.getElementById('formWrap').style.display = 'none';
+  document.querySelector('.steps').style.display = 'none';
+  document.querySelector('.step-label').style.display = 'none';
+  document.getElementById('successScreen').style.display = 'block';
+  document.getElementById('successMeta').textContent =
+    report.author.toUpperCase() + ' · ' + report.zone.toUpperCase();
+}
+
+function resetForm() {
+  location.reload();
+}
+</script>
+</body>
+</html>
